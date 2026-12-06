@@ -3,7 +3,7 @@
 import puppeteer from 'puppeteer';
 import { mkdirSync } from 'fs';
 
-const FPS = 30, DURATION = 25, W = 1080, H = 1920;
+const FPS = 30, DURATION = 29, W = 1920, H = 1080;
 mkdirSync('frames', { recursive: true });
 
 const browser = await puppeteer.launch({
