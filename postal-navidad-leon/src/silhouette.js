@@ -120,6 +120,10 @@ export function buildVillage(rand) {
     poly(g, [x - 1, h - hh, x + hw + 1, h - hh, x + hw / 2, h - hh - 6 - rand() * 4]);
     x += hw + 2 + rand() * 4;
   }
+  for (let k = 0; k < 2; k++) {                      // abetos
+    const tx = 8 + rand() * (w - 16), by = h - 1;
+    for (let l = 0; l < 3; l++) poly(g, [tx - 8 + l * 2, by - l * 8, tx + 8 - l * 2, by - l * 8, tx, by - l * 8 - 13]);
+  }
   const cx = 25 + rand() * 100, th = 40 + rand() * 8;
   g.fillRect(cx, h - th, 14, th);
   poly(g, [cx - 2, h - th, cx + 16, h - th, cx + 7, h - th - 16]);
@@ -128,4 +132,66 @@ export function buildVillage(rand) {
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) if (data[(y * w + x) * 4 + 3] > 128) pts.push(x / w, y / h);
   return pts;
+}
+
+// Símbolos navideños de línea (bola, copo, campana, regalo, árbol) y la caravana de los Reyes Magos.
+// Devuelve { pts: [u,v,...], aspect } con u,v en 0..1 (v=0 arriba), muestreando `count` puntos.
+export function buildSymbol(kind, rand, count) {
+  const reyes = kind === 'reyes';
+  const w = reyes ? 320 : 128, h = reyes ? 90 : 128;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 4; g.lineCap = g.lineJoin = 'round';
+  const ell = (x, y, rx, ry, rot = 0, fill = false) => { g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); fill ? g.fill() : g.stroke(); };
+
+  if (kind === 'bola') {
+    ell(64, 78, 38, 38); g.strokeRect(53, 28, 22, 12); ell(64, 20, 7, 7);
+    g.beginPath(); g.ellipse(64, 78, 38, 13, 0, 0, Math.PI); g.stroke();
+    g.beginPath(); g.moveTo(40, 52); g.quadraticCurveTo(64, 62, 88, 52); g.stroke();
+  } else if (kind === 'copo') {
+    g.translate(64, 64);
+    for (let k = 0; k < 6; k++) {
+      g.save(); g.rotate((k * Math.PI) / 3);
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -54);
+      g.moveTo(0, -22); g.lineTo(-13, -35); g.moveTo(0, -22); g.lineTo(13, -35);
+      g.moveTo(0, -38); g.lineTo(-9, -47); g.moveTo(0, -38); g.lineTo(9, -47); g.stroke(); g.restore();
+    }
+  } else if (kind === 'campana') {
+    g.beginPath(); g.moveTo(20, 94); g.quadraticCurveTo(42, 86, 42, 58);
+    g.bezierCurveTo(42, 36, 52, 26, 64, 26); g.bezierCurveTo(76, 26, 86, 36, 86, 58);
+    g.quadraticCurveTo(86, 86, 108, 94); g.closePath(); g.stroke();
+    ell(64, 104, 8, 8); ell(64, 18, 6, 6);
+  } else if (kind === 'regalo') {
+    g.strokeRect(26, 56, 76, 58); g.strokeRect(20, 42, 88, 16);
+    g.beginPath(); g.moveTo(64, 42); g.lineTo(64, 114); g.stroke();
+    ell(50, 30, 15, 8, -0.5); ell(78, 30, 15, 8, 0.5);
+  } else if (kind === 'arbol') {
+    g.beginPath(); g.moveTo(64, 16); g.lineTo(38, 52); g.lineTo(49, 52); g.lineTo(28, 84); g.lineTo(41, 84);
+    g.lineTo(18, 116); g.lineTo(110, 116); g.lineTo(87, 84); g.lineTo(100, 84); g.lineTo(79, 52); g.lineTo(90, 52); g.closePath(); g.stroke();
+    ell(64, 10, 4, 4, 0, true); ell(55, 70, 4, 4, 0, true); ell(76, 98, 4, 4, 0, true); ell(50, 100, 4, 4, 0, true);
+  } else { // reyes: tres reyes sobre camellos con corona
+    g.lineWidth = 3;
+    for (const ox of [0, 105, 210]) {
+      g.fillStyle = g.strokeStyle = '#808080';            // camello (gris: se muestrea menos)
+      ell(ox + 45, 52, 28, 14, 0, true); ell(ox + 40, 38, 8, 7, 0, true);
+      g.beginPath(); g.moveTo(ox + 68, 48); g.lineTo(ox + 80, 26); g.lineTo(ox + 88, 26); g.lineTo(ox + 78, 54); g.closePath(); g.fill();
+      ell(ox + 90, 24, 9, 5, -0.2, true);
+      for (const lx of [24, 34, 56, 66]) g.fillRect(ox + lx, 60, 5, 26);
+      g.beginPath(); g.moveTo(ox + 18, 48); g.quadraticCurveTo(ox + 12, 60, ox + 16, 70); g.stroke();
+      g.fillStyle = '#fff';                                // rey (blanco: se muestrea más)
+      g.beginPath(); g.moveTo(ox + 33, 40); g.lineTo(ox + 49, 40); g.lineTo(ox + 41, 16); g.closePath(); g.fill();   // capa
+      ell(ox + 41, 11, 5, 5, 0, true);
+      g.beginPath(); g.moveTo(ox + 35, 7); g.lineTo(ox + 35, 0); g.lineTo(ox + 38, 4); g.lineTo(ox + 41, 0);
+      g.lineTo(ox + 44, 4); g.lineTo(ox + 47, 0); g.lineTo(ox + 47, 7); g.closePath(); g.fill();                        // corona
+    }
+  }
+  const { data } = g.getImageData(0, 0, w, h);
+  const all = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    if (data[i + 3] > 128) for (let r = reyes && data[i] > 200 ? 6 : 1; r > 0; r--) all.push(x / w, y / h);
+  }
+  const n = all.length / 2, pts = [];
+  for (let i = 0; i < Math.min(count, n); i++) { const k = Math.floor(rand() * n) * 2; pts.push(all[k], all[k + 1]); }
+  return { pts, aspect: w / h };
 }

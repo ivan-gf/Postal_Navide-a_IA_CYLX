@@ -49,7 +49,9 @@ for b, c in enumerate(BARS):                       # pad de acordes
 rs = np.random.default_rng(3)                       # destellos de campanillas
 for tt in np.arange(2.0, 23.5, 0.9):
     put(mono, bell(F[str(rs.choice(['C5', 'D5', 'E5', 'G5', 'C6']))], 2.5) * 0.10, tt + rs.random() * 0.3)
-t24 = beat * BEAT                                   # final: arpegio y acorde de resolución
+t24 = beat * BEAT
+for k, n in enumerate(["G5", "C6", "E5"]):                # campanada cuando se enciende la estrella (20,5 s)
+    put(mono, bell(F[n], 3.5) * 0.3, 20.5 + k * 0.05)                                   # final: arpegio y acorde de resolución
 for k, n in enumerate(["C5", "E5", "G5", "C6"]):
     put(mono, bell(F[n], 3.5) * 0.4, t24 + k * 0.28)
 t = np.arange(int(SR * (DUR - t24))) / SR

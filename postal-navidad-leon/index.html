@@ -11,17 +11,18 @@
     .lbl { position: fixed; z-index: 2; transform: translate(-50%, -50%); white-space: nowrap; color: #ffe9c4; opacity: 0; pointer-events: none; font-size: clamp(9px, .78vw, 16px); letter-spacing: .08em; text-shadow: 0 0 10px rgba(255, 190, 90, .9), 0 0 2px #000; }
 
     /* Mensaje final: texto blanco sobre franja oscura, a la derecha (la catedral se desplaza a la izquierda) */
-    #msg { position: fixed; z-index: 3; top: 0; bottom: 0; right: 0; width: 48%; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; padding: 0 5vw 0 4vw; color: #fff; opacity: 0; pointer-events: none; background: linear-gradient(to left, rgba(2, 3, 10, .92) 60%, rgba(2, 3, 10, 0)); }
-    #msg h1 { margin: 0; font-weight: 400; font-size: min(5.2vw, 10vh); line-height: 1.05; text-shadow: 0 0 30px rgba(255, 190, 90, .5), 0 2px 0 rgba(0, 0, 0, .7); }
-    #msg h1 em { font-style: normal; color: #ffd27a; }
+    #msg { position: fixed; z-index: 3; top: 0; bottom: 0; right: 0; width: 56%; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; padding: 0 5vw 0 4vw; color: #fff; opacity: 0; pointer-events: none; background: linear-gradient(to left, rgba(2, 3, 10, .93) 0%, rgba(2, 3, 10, .9) 50%, rgba(2, 3, 10, .6) 72%, rgba(2, 3, 10, .25) 88%, rgba(2, 3, 10, 0) 100%); }
+    #msg h1 { margin: 0; font-weight: 400; font-size: min(5.8vw, 11vh); line-height: 1.02; text-shadow: 0 0 30px rgba(255, 190, 90, .5), 0 2px 0 rgba(0, 0, 0, .7); }
+    #msg h2 { margin: .35em 0 0; font-weight: 400; font-size: min(3.1vw, 6vh); color: #ffd27a; text-shadow: 0 0 20px rgba(255, 190, 90, .45); }
+    #msg .st { color: #ffd27a; margin-right: .3em; }
     #msg hr { width: 4.5em; height: 2px; border: 0; margin: .9em 0; background: #ffd27a; box-shadow: 0 0 14px #ffb347; }
-    #msg p { margin: 0 0 .4em; font-size: min(2.1vw, 4vh); color: #fff; text-shadow: 0 1px 0 #000; }
+    #msg p { margin: 0 0 .5em; max-width: 30em; line-height: 1.35; font-size: min(1.75vw, 3.4vh); color: #fff; text-shadow: 0 1px 0 #000; }
     #msg small { margin-top: 1.4em; font-size: min(1.5vw, 2.8vh); color: #ffe2a8; letter-spacing: .06em; }
     @media (max-aspect-ratio: 1/1) {
       #msg { top: auto; left: 0; width: 100%; height: 36%; align-items: center; text-align: center; padding: 0 6vw; background: linear-gradient(to top, rgba(2, 3, 10, .95) 60%, rgba(2, 3, 10, 0)); }
-      #msg h1 { font-size: 9vw; } #msg p { font-size: 4vw; } #msg small { font-size: 3vw; }
+      #msg h1 { font-size: 11vw; } #msg h2 { font-size: 6vw; } #msg p { font-size: 3.8vw; } #msg small { font-size: 3vw; }
     }
-
+    #tag { position: fixed; z-index: 2; left: 0; right: 0; top: 0; bottom: auto; padding: 3em 6vw 1.8vh; text-align: center; font-style: italic; font-size: min(1.75vw, 3.3vh); letter-spacing: .06em; color: #fff1d6; opacity: 0; pointer-events: none; background: linear-gradient(to bottom, rgba(2, 3, 10, .55), rgba(2, 3, 10, 0)); text-shadow: 0 0 14px rgba(0, 0, 0, .9), 0 0 18px rgba(255, 190, 90, .55); }
     /* Pantalla de inicio (solo en la vista previa: necesaria para que suene la música) */
     #start { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1em; background: rgba(2, 3, 10, .55); color: #ffe9c4; cursor: pointer; text-shadow: 0 0 18px rgba(255, 190, 90, .8); }
     #start h2 { margin: 0; font-weight: 400; font-size: min(5vw, 8vh); }
@@ -32,13 +33,15 @@
 <body>
   <div id="vig"></div>
   <div id="msg">
-    <h1>Cada pueblo,<br /><em>una luz</em></h1>
+    <h1><span class="st">✦</span>Feliz Navidad</h1>
+    <h2>Cada pueblo, una luz</h2>
     <hr />
-    <p>Cada pueblo guarda una luz, cada hogar una ilusión. Y cuando llega la Navidad, todas brillan en un mismo corazón: el de León</p>
-    <p>Una sola Navidad.</p>
+    <p>Cada pueblo guarda una luz, cada hogar una ilusión. Y cuando llega la Navidad, todas brillan en un mismo corazón, iluminando la magia de la unión.</p>
+    <p>Pasión, amor, Navidad.</p>
     <small>Iván García Fernández · CyL Digital 2026</small>
   </div>
-  <div id="start"><h2>Cada pueblo, una luz</h2><b>▶ Toca para empezar (con sonido)</b></div>
+  <div id="tag"></div>
+  <div id="start"><h2>Cada pueblo, una luz</h2><b>▶ Toca para empezar</b></div>
   <div id="toast"></div>
   <script type="module" src="/src/main.js"></script>
 </body>

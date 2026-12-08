@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { buildTargets, buildVillage, mulberry32 } from './silhouette.js';
+import { buildTargets, buildVillage, buildSymbol, mulberry32 } from './silhouette.js';
 
 // ====== AJUSTES (toca aquí para afinar) ======
 const DURATION = 29;        // segundos de vídeo (máx. 30)
@@ -11,6 +11,9 @@ const BODY_BRIGHT = 0.14;   // brillo de la piedra (bájalo si se ve todo blanco
 const GLASS_BRIGHT = 0.85;  // brillo de las vidrieras
 const VILLAGE_BRIGHT = 0.5; // brillo de los pueblos
 const BLOOM = 0.9;          // resplandor
+const SYMBOLS = true;       // símbolos navideños de fondo mientras aparecen los pueblos (false = quitarlos)
+const SYMBOL_BRIGHT = 0.75; // lo discretos que son (sube/baja a gusto)
+const T_DONE = 20.5;        // segundo en que se completa la catedral (destello + estrella de Belén)
 const VW = 1.9, VH = 0.8;   // tamaño de cada pueblo
 const MY = 1.4;             // separación vertical mínima entre pueblos (para que no se pisen los nombres)
 
@@ -55,8 +58,12 @@ composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), BLOOM, 0.75, 0.0))
   gr.addColorStop(0, '#03060f'); gr.addColorStop(0.5, '#0a1230'); gr.addColorStop(0.82, '#1b1a3a'); gr.addColorStop(1, '#3a2418');
   g.fillStyle = gr; g.fillRect(0, 0, 4, 512);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  scene.background = tex; // aquí puedes poner tu fondo de IA (ver GUIA.md)
+  scene.background = tex;
 }
+// Fondo generado con IA (opcional): si existe public/fondo.jpg (16:9) se usa en lugar del degradado
+new THREE.TextureLoader().load('/fondo.jpg', (tex) => {
+  tex.colorSpace = THREE.SRGBColorSpace; scene.background = tex; scene.backgroundIntensity = 0.6;
+}, undefined, () => {});
 
 let baseZ = 20;
 function resize() {
@@ -107,8 +114,8 @@ const villages = GEO.map(([name], i) => ({
   tint: [1, 0.66 + rand() * 0.2, 0.3 + rand() * 0.25], on: 0, ts: 0, vis: 0, el: null,
 }));
 // se encienden de oeste a este; se deshacen de los más cercanos a los más lejanos de la catedral
-[...villages].sort((a, b) => a.x - b.x).forEach((v, r) => (v.on = 0.4 + r * 0.2));
-[...villages].sort((a, b) => Math.hypot(a.x, a.y + 1.4) - Math.hypot(b.x, b.y + 1.4)).forEach((v, r) => (v.ts = 8.5 + r * 0.22));
+[...villages].sort((a, b) => a.x - b.x).forEach((v, r) => (v.on = 0.1 + r * 0.09));
+[...villages].sort((a, b) => Math.hypot(a.x, a.y + 1.4) - Math.hypot(b.x, b.y + 1.4)).forEach((v, r) => (v.ts = 7 + r * 0.22));
 villages.forEach((v) => {
   v.el = document.createElement('div'); v.el.className = 'lbl'; v.el.textContent = v.name; document.body.appendChild(v.el);
 });
@@ -121,7 +128,7 @@ order.forEach((pi, r) => (grp[pi] = byX[Math.floor((r * V) / N)].i));
 
 const start = new Float32Array(N * 3);
 const t0 = new Float32Array(N), dur = new Float32Array(N), arc = new Float32Array(N);
-const swirl = new Float32Array(N), ph = new Float32Array(N);
+const swirl = new Float32Array(N), ph = new Float32Array(N), kind = new Uint8Array(N);
 for (let i = 0; i < N; i++) {
   const v = villages[grp[i]], k = Math.floor(rand() * (v.shape.length / 2)) * 2;
   start[i * 3] = v.x + (v.shape[k] - 0.5) * VW;
@@ -129,6 +136,7 @@ for (let i = 0; i < N; i++) {
   start[i * 3 + 2] = v.z + (rand() - 0.5) * 0.3;
   t0[i] = v.ts + rand() * 1.2; dur[i] = 3.4 + rand() * 1.8;
   arc[i] = 0.5 + rand() * 3; swirl[i] = (rand() - 0.5) * 3; ph[i] = rand();
+  const h = (Math.imul(i, 2654435761) >>> 0) % 100; kind[i] = h < 10 ? 1 : h < 20 ? 2 : 0; // 10 % rojas, 10 % verdes
 }
 
 const positions = new Float32Array(N * 3), colors = new Float32Array(N * 3);
@@ -145,24 +153,65 @@ villages.forEach((a) => {
     .sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y)).slice(0, 2)
     .forEach((b) => { const key = a.i < b.i ? `${a.i}-${b.i}` : `${b.i}-${a.i}`; if (!seen.has(key)) { seen.add(key); segs.push([a, b]); } });
 });
-const linePos = new Float32Array(segs.length * 6), lineCol = new Float32Array(segs.length * 6);
-segs.forEach(([a, b], s) => linePos.set([a.x, a.y, a.z, b.x, b.y, b.z], s * 6));
+const K = 8; // tramos de cada guirnalda
+const gp = segs.map(([a, b]) => {                     // puntos de cada guirnalda, con su caída
+  const sag = 0.18 * Math.hypot(b.x - a.x, b.y - a.y);
+  return Array.from({ length: K + 1 }, (_, k) => {
+    const u = k / K;
+    return [lerp(a.x, b.x, u), lerp(a.y, b.y, u) - sag * Math.sin(Math.PI * u), lerp(a.z, b.z, u)];
+  });
+});
+const linePos = new Float32Array(segs.length * K * 6), lineCol = new Float32Array(segs.length * K * 6);
+const bulbPos = new Float32Array(segs.length * (K - 1) * 3), bulbCol = new Float32Array(segs.length * (K - 1) * 3);
+gp.forEach((pts, s) => {
+  for (let k = 0; k < K; k++) linePos.set([...pts[k], ...pts[k + 1]], (s * K + k) * 6);
+  for (let k = 1; k < K; k++) bulbPos.set(pts[k], (s * (K - 1) + k - 1) * 3);
+});
 const lineGeo = new THREE.BufferGeometry();
 lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3));
 lineGeo.setAttribute('color', new THREE.BufferAttribute(lineCol, 3));
 const lines = new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
 lines.frustumCulled = false; scene.add(lines);
+const bulbGeo = new THREE.BufferGeometry();          // bombillas de colores (rojo, dorado, verde, blanco cálido)
+bulbGeo.setAttribute('position', new THREE.BufferAttribute(bulbPos, 3));
+bulbGeo.setAttribute('color', new THREE.BufferAttribute(bulbCol, 3));
+const bulbs = new THREE.Points(bulbGeo, new THREE.PointsMaterial({ size: 0.2, vertexColors: true, ...additive }));
+bulbs.frustumCulled = false; scene.add(bulbs);
+const BULB = [[1, 0.2, 0.15], [1, 0.78, 0.25], [0.25, 1, 0.4], [1, 0.9, 0.7]];
 
 // Halo dorado detrás de la catedral
 const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex('255,170,70', 0.1), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
-halo.scale.set(24, 20, 1); halo.position.set(0, -1.4, -1.5); scene.add(halo);
+halo.scale.set(13, 11, 1); halo.position.set(0, -1.4, -1.5); scene.add(halo);
+
+// Estrella de Belén sobre la gran aguja de la catedral
+function starTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'); g.translate(128, 128);
+  const gr = g.createRadialGradient(0, 0, 0, 0, 0, 128);
+  gr.addColorStop(0, 'rgba(255,250,225,1)'); gr.addColorStop(0.12, 'rgba(255,220,140,.85)');
+  gr.addColorStop(0.5, 'rgba(255,170,70,.18)'); gr.addColorStop(1, 'rgba(255,150,50,0)');
+  g.fillStyle = gr; g.fillRect(-128, -128, 256, 256);
+  g.fillStyle = '#fff6d8'; g.shadowColor = '#ffc860'; g.shadowBlur = 14;
+  const ray = (len, inner, rot) => {
+    g.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = rot + (i * Math.PI) / 4 - Math.PI / 2, r = i % 2 === 0 ? len : inner;
+      g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
+    }
+    g.closePath(); g.fill();
+  };
+  ray(120, 9, 0); ray(64, 8, Math.PI / 4);
+  return new THREE.CanvasTexture(c);
+}
+const star = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+star.position.set(2.3, 3.4, 0.5); star.visible = false; scene.add(star);
 
 // Nieve, motas de luz (bokeh) y estrellas
-const SNOW = 1800;
+const SNOW = 2600;
 const snow = Array.from({ length: SNOW }, () => ({ x: (rand() - 0.5) * 40, y: rand() * 20, z: (rand() - 0.5) * 14, s: 0.4 + rand() * 0.8, p: rand() * 6.28 }));
 const snowPos = new Float32Array(SNOW * 3);
 const snowGeo = new THREE.BufferGeometry(); snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
-const snowPts = new THREE.Points(snowGeo, new THREE.PointsMaterial({ size: 0.07, color: 0xcfe0ff, opacity: 0.8, ...additive }));
+const snowPts = new THREE.Points(snowGeo, new THREE.PointsMaterial({ size: 0.11, color: 0xe8f0ff, opacity: 0.95, ...additive }));
 snowPts.frustumCulled = false; scene.add(snowPts);
 
 const BOK = 300;
@@ -177,9 +226,39 @@ for (let i = 0; i < 700; i++) { starArr[i * 3] = (rand() - 0.5) * 100; starArr[i
 const starGeo = new THREE.BufferGeometry(); starGeo.setAttribute('position', new THREE.BufferAttribute(starArr, 3));
 scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ size: 0.25, color: 0x9fb4ff, opacity: 0.7, ...additive })));
 
+// ---------- Símbolos navideños de fondo (discretos, entre el segundo ~1 y el ~15) ----------
+// [forma, x, y, z, tamaño, color, entra(s), dura(s), deriva x, puntos]
+const SYM = [
+  ['bola', -11.5, 3.8, -3, 1.7, [1, 0.2, 0.2], 1.2, 6.5, 0.05, 150],
+  ['campana', -8.8, 5.0, -3, 1.6, [1, 0.8, 0.3], 2.4, 6.5, 0.04, 140],
+  ['copo', -6.8, 3.6, -3, 1.6, [0.75, 0.9, 1], 3.4, 6.5, 0.03, 230],
+  ['regalo', -12.2, 0.6, -3, 1.7, [1, 0.25, 0.2], 4.2, 6.5, 0.04, 150],
+  ['arbol', 11.4, -2.6, -3, 2.0, [0.3, 1, 0.45], 5.0, 6.5, -0.03, 160],
+  ['bola', 12.2, 1.0, -3, 1.5, [0.3, 0.55, 1], 6.2, 6.5, -0.04, 150],
+  ['bola', -4.5, 5.7, -3, 1.4, [1, 0.8, 0.3], 7.5, 6.5, 0.05, 150],
+  ['reyes', -17, -0.6, -4, 5.4, [1, 0.8, 0.4], 2.5, 13, 2.6, 800], // caravana de los Reyes Magos cruzando
+];
+const symbols = SYMBOLS ? SYM.map(([kind, x, y, z, size, c, tin, life, dx, n]) => {
+  const { pts, aspect } = buildSymbol(kind, rand, n);
+  return { x, y, z, w: size, h: size / aspect, c, tin, life, dx, pts, n: pts.length / 2 };
+}) : [];
+const symTotal = symbols.reduce((a, q) => a + q.n, 0);
+const symPos = new Float32Array(symTotal * 3), symCol = new Float32Array(symTotal * 3);
+const symGeo = new THREE.BufferGeometry();
+symGeo.setAttribute('position', new THREE.BufferAttribute(symPos, 3));
+symGeo.setAttribute('color', new THREE.BufferAttribute(symCol, 3));
+const symPts = new THREE.Points(symGeo, new THREE.PointsMaterial({ size: 0.12, vertexColors: true, ...additive }));
+symPts.frustumCulled = false; scene.add(symPts);
+
 // ---------- Línea de tiempo: render(t) depende SOLO de t ----------
 const PAL = [[1, 0.25, 0.25], [0.3, 0.55, 1], [1, 0.78, 0.2], [0.35, 1, 0.55]];
 const msg = document.getElementById('msg');
+const tag = document.getElementById('tag');
+const PHRASES = [
+  [0.3, 4.3, 'En Navidad, cada pueblo enciende su luz'],
+  [4.6, 8.6, 'Porque no hay Navidad sin volver a casa'],
+  [8.9, 13.0, 'Y todas esas luces caminan hacia un mismo corazón'],
+];
 const vec = new THREE.Vector3();
 
 function render(t) {
@@ -197,13 +276,20 @@ function render(t) {
     v.el.style.top = (-vec.y * 0.5 + 0.5) * innerHeight + 'px';
     v.el.style.opacity = v.vis;
   }
-  segs.forEach(([a, b], s) => {                                 // red de luces
-    const al = Math.min(a.vis, b.vis) * 0.35;
-    for (let q = 0; q < 2; q++) { lineCol[s * 6 + q * 3] = al; lineCol[s * 6 + q * 3 + 1] = al * 0.72; lineCol[s * 6 + q * 3 + 2] = al * 0.35; }
+  segs.forEach(([a, b], s) => {                                 // guirnaldas
+    const al = Math.min(a.vis, b.vis);
+    for (let k = 0; k < K; k++) for (let q = 0; q < 2; q++) {
+      const o = (s * K + k) * 6 + q * 3; lineCol[o] = al * 0.3; lineCol[o + 1] = al * 0.22; lineCol[o + 2] = al * 0.1;
+    }
+    for (let k = 1; k < K; k++) {
+      const c = BULB[(s + k) % 4], o = (s * (K - 1) + k - 1) * 3;
+      const f = al * (0.65 + 0.35 * Math.sin(t * 4 + s * 1.7 + k * 2.3)) * 1.3;
+      bulbCol[o] = c[0] * f; bulbCol[o + 1] = c[1] * f; bulbCol[o + 2] = c[2] * f;
+    }
   });
-  lineGeo.attributes.color.needsUpdate = true;
+  lineGeo.attributes.color.needsUpdate = true; bulbGeo.attributes.color.needsUpdate = true;
 
-  const flash = t > 21.8 ? Math.exp(-(t - 21.8) * 1.4) * 0.9 : 0; // destello al completarse
+  const flash = t > T_DONE ? Math.exp(-(t - T_DONE) * 1.4) * 0.9 : 0; // destello al completarse
   for (let i = 0; i < N; i++) {
     const j = i * 3, v = villages[grp[i]];
     const on = smooth(clamp((t - v.on - ph[i] * 0.8) / 0.5));
@@ -215,12 +301,13 @@ function render(t) {
     positions[j + 2] = lerp(start[j + 2], target[j + 2], p);
 
     let r = v.tint[0], g = v.tint[1], b = v.tint[2], fin = BODY_BRIGHT * (1 + flash * 0.8);
+    if (kind[i] === 1) { r = 1; g = 0.15; b = 0.1; } else if (kind[i] === 2) { r = 0.2; g = 1; b = 0.35; }
     if (glass[i]) {
-      const kk = smooth(clamp((t - 17) / 4)), q = PAL[i % 4];
+      const kk = smooth(clamp((t - 16) / 4)), q = PAL[i % 4];
       r = lerp(r, q[0], kk); g = lerp(g, q[1], kk); b = lerp(b, q[2], kk);
       fin = GLASS_BRIGHT * (0.85 + 0.15 * Math.sin(t * 2 + ph[i] * 6.28)) * (1 + flash);
     }
-    const br = on * lerp(VILLAGE_BRIGHT * tw, fin, p) * (1 + 1.4 * s); // más brillo durante el vuelo
+    const br = on * lerp(VILLAGE_BRIGHT * tw, fin, p) * (1 + 1.4 * s) * (kind[i] ? 1.8 : 1); // más brillo durante el vuelo; las rojas/verdes lucen más
     colors[j] = r * br; colors[j + 1] = g * br; colors[j + 2] = b * br;
   }
   geo.attributes.position.needsUpdate = true;
@@ -233,7 +320,6 @@ function render(t) {
     snowPos[i * 3 + 2] = f.z;
   }
   snowGeo.attributes.position.needsUpdate = true;
-  snowPts.visible = t > 1;
   for (let i = 0; i < BOK; i++) {
     const f = bok[i];
     bokPos[i * 3] = f.x + Math.sin(t * 0.3 + f.p) * 0.8;
@@ -242,7 +328,40 @@ function render(t) {
   }
   bokGeo.attributes.position.needsUpdate = true;
 
-  halo.material.opacity = smooth(clamp((t - 16) / 5)) * 0.3 * (0.9 + 0.1 * Math.sin(t * 1.5)) + flash * 0.25;
+  halo.material.opacity = smooth(clamp((t - 15) / 5)) * 0.2 * (0.9 + 0.1 * Math.sin(t * 1.5)) + flash * 0.15;
+
+  if (SYMBOLS) {                                                // símbolos navideños de fondo
+    let o = 0;
+    for (const sy of symbols) {
+      const age = t - sy.tin;
+      const al = smooth(clamp(age / 1.2)) * (1 - smooth(clamp((age - sy.life + 1.5) / 1.5))) * SYMBOL_BRIGHT;
+      const bob = Math.sin(t * 0.8 + sy.tin) * 0.12, mx = sy.x + sy.dx * Math.max(age, 0);
+      for (let q = 0; q < sy.n; q++, o += 3) {
+        symPos[o] = mx + (sy.pts[q * 2] - 0.5) * sy.w;
+        symPos[o + 1] = sy.y + bob + (0.5 - sy.pts[q * 2 + 1]) * sy.h;
+        symPos[o + 2] = sy.z;
+        const f = al * (0.75 + 0.25 * Math.sin(t * 5 + q));
+        symCol[o] = sy.c[0] * f; symCol[o + 1] = sy.c[1] * f; symCol[o + 2] = sy.c[2] * f;
+      }
+    }
+    symGeo.attributes.position.needsUpdate = true; symGeo.attributes.color.needsUpdate = true;
+  }
+
+  let ta = 0;
+  for (const [a, b, txt] of PHRASES) {
+    const al = smooth(clamp((t - a) / 0.7)) * (1 - smooth(clamp((t - (b - 0.7)) / 0.7)));
+    if (al > 0) { ta = al; if (tag.textContent !== txt) tag.textContent = txt; }
+  }
+  tag.style.opacity = ta;
+
+  const early = smooth(clamp((t - 0.8) / 2.5));                 // la estrella de Belén guía desde el principio
+  const grow = lerp(0.9, 1.5, smooth(clamp(t / T_DONE)));       // y va creciendo hasta completarse la catedral
+  const sk = clamp((t - T_DONE) / 1.4);
+  const pop = 1 + 2.70158 * Math.pow(sk - 1, 3) + 1.70158 * Math.pow(sk - 1, 2);
+  star.visible = t > 0.8;
+  star.scale.setScalar(lerp(grow, 3.4, pop) * (1 + 0.07 * Math.sin(t * 4)));
+  star.material.opacity = lerp(0.65 * early, 1, Math.min(1, sk * 2)) * (0.85 + 0.15 * Math.sin(t * 3));
+  star.material.rotation = Math.sin(t * 0.6) * 0.05;
 
   const a = smooth(clamp((t - 23.3) / 1.2));                    // mensaje final
   msg.style.opacity = a;
